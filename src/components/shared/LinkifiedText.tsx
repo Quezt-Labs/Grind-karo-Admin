@@ -20,7 +20,7 @@ function normalizeHref(raw: string): string | null {
 }
 
 const DEFAULT_LINK_CLASS =
-  "break-all font-medium text-primary-600 underline underline-offset-2 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300";
+  "break-words [overflow-wrap:anywhere] font-medium text-primary-600 underline underline-offset-2 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300";
 
 function linkifyText(
   text: string,
@@ -78,7 +78,7 @@ export function LinkifiedText({
   as?: "p" | "span" | "div";
 }) {
   return (
-    <Tag className={cn("whitespace-pre-wrap wrap-break-word", className)}>
+    <Tag className={cn("whitespace-pre-wrap break-words", className)}>
       {linkifyText(text, linkClassName)}
     </Tag>
   );

@@ -10,6 +10,7 @@ import {
   Bell,
   BellOff,
   Info,
+  ChevronDown,
   ChevronLeft,
   Mic,
   Square,
@@ -44,10 +45,24 @@ type InboxFilter = "all" | "unread";
 
 function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-IN", {
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
+    hour12: true,
   });
 }
+
+function fullTimeLabel(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+const CHAT_NEAR_BOTTOM_PX = 140;
 
 function dateDivider(iso: string): string {
   const d = new Date(iso);
@@ -231,7 +246,7 @@ export function ChatPage() {
     queryKey: ["chat-thread", selectedUserId],
     queryFn: () => chatService.getHistory(selectedUserId, { limit: 100 }),
     enabled: !!selectedUserId,
-    refetchInterval: windowFocused ? 8_000 : 45_000,
+    refetchInterval: windowFocused ? 15_000 : 45_000,
     refetchIntervalInBackground: false,
     select: (msgs) => [...msgs].reverse(), // API returns newest-first; reverse for bottom-up
   });
@@ -358,23 +373,54 @@ export function ChatPage() {
     overscan: 5,
   });
 
-  // ── Thread virtualizer ─────────────────────────────────────
   const threadScrollRef = useRef<HTMLDivElement>(null);
-  const threadVirtualizer = useVirtualList({
-    count: messages.length,
-    getScrollElement: () => threadScrollRef.current,
-    estimateSize: () => 64,
-    overscan: 8,
-  });
+  const threadMessageCountRef = useRef(0);
+  const [showJumpLatest, setShowJumpLatest] = useState(false);
 
-  // Scroll thread to bottom on new messages / thread switch
+  const scrollThreadToBottom = useCallback(
+    (behavior: ScrollBehavior = "smooth") => {
+      const el = threadScrollRef.current;
+      if (!el) return;
+      el.scrollTo({ top: el.scrollHeight, behavior });
+    },
+    [],
+  );
+
   useEffect(() => {
-    if (!threadScrollRef.current || messages.length === 0) return;
+    threadMessageCountRef.current = 0;
+  }, [selectedUserId]);
+
+  useEffect(() => {
+    const el = threadScrollRef.current;
+    if (!el) return;
+
+    const onScroll = () => {
+      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowJumpLatest(dist > CHAT_NEAR_BOTTOM_PX);
+    };
+
+    onScroll();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [selectedUserId, messages.length]);
+
+  useEffect(() => {
+    const el = threadScrollRef.current;
+    if (!el || messages.length === 0) return;
+
+    const prev = threadMessageCountRef.current;
+    const isNew = messages.length > prev;
+    const initialLoad = prev === 0;
+    threadMessageCountRef.current = messages.length;
+
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (!initialLoad && isNew && dist > CHAT_NEAR_BOTTOM_PX) return;
+
     requestAnimationFrame(() => {
-      if (threadScrollRef.current) {
-        threadScrollRef.current.scrollTop =
-          threadScrollRef.current.scrollHeight;
-      }
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: initialLoad || isNew ? "smooth" : "auto",
+      });
     });
   }, [messages.length, selectedUserId]);
 
@@ -599,41 +645,24 @@ export function ChatPage() {
               {pushStatus && <PushStatusBadge status={pushStatus} />}
             </div>
 
-            {/* Messages */}
-            <div
-              ref={threadScrollRef}
-              className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4"
-            >
-              {threadLoading ? (
-                <div className="flex justify-center pt-10">
-                  <Spinner />
-                </div>
-              ) : messages.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-sm text-gray-400">
-                  No messages yet. Say hello!
-                </div>
-              ) : (
-                <div
-                  style={{
-                    height: threadVirtualizer.getTotalSize(),
-                    position: "relative",
-                  }}
-                >
-                  {threadVirtualizer.getVirtualItems().map((vi) => {
-                    const item = items[vi.index];
-                    return (
-                      <div
-                        key={vi.key}
-                        data-index={vi.index}
-                        ref={threadVirtualizer.measureElement}
-                        style={{
-                          position: "absolute",
-                          top: 0,
-                          left: 0,
-                          width: "100%",
-                          transform: `translateY(${vi.start}px)`,
-                        }}
-                      >
+            {/* Messages — natural height (no virtualizer) for reliable scroll + wrap */}
+            <div className="relative min-h-0 flex-1">
+              <div
+                ref={threadScrollRef}
+                className="scrollbar-none h-full min-h-0 overflow-y-auto overscroll-contain px-3 py-3 [-webkit-overflow-scrolling:touch] sm:px-5 sm:py-4"
+              >
+                {threadLoading ? (
+                  <div className="flex justify-center pt-10">
+                    <Spinner />
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                    No messages yet. Say hello!
+                  </div>
+                ) : (
+                  <div className="flex flex-col">
+                    {items.map((item) => (
+                      <div key={item.msg.id}>
                         {item.showDivider && (
                           <div className="flex items-center gap-3 py-3">
                             <div className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
@@ -654,10 +683,20 @@ export function ChatPage() {
                           }
                         />
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
+              {showJumpLatest && messages.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => scrollThreadToBottom("smooth")}
+                  className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-lg backdrop-blur-md dark:border-gray-600 dark:bg-gray-900/95 dark:text-gray-100"
+                >
+                  Latest
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
 
             {/* Compose */}
@@ -833,7 +872,7 @@ function InboxRow({
           </p>
           <span
             className={cn(
-              "shrink-0 text-[10px]",
+              "shrink-0 text-[10px] tabular-nums",
               hasUnread
                 ? "font-semibold text-emerald-600 dark:text-emerald-400"
                 : "text-gray-400",
@@ -905,9 +944,10 @@ function MessageBubble({
   const timeStamp = (
     <p
       className={cn(
-        "mt-0.5 text-[10px]",
+        "mt-0.5 text-[10px] tabular-nums",
         isFromUser ? "text-gray-400" : "text-emerald-100",
       )}
+      title={fullTimeLabel(msg.createdAt)}
     >
       {timeLabel(msg.createdAt)}
       {!isFromUser && msg.readAt && (
@@ -936,7 +976,7 @@ function MessageBubble({
       ) : null}
       <div
         className={cn(
-          "max-w-[70%] overflow-hidden rounded-2xl text-sm",
+          "min-w-0 max-w-[min(85%,340px)] overflow-hidden rounded-2xl text-sm",
           msg.type !== "IMAGE" && "px-4 py-2.5",
           isFromUser
             ? "rounded-tl-sm bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white"
@@ -960,11 +1000,10 @@ function MessageBubble({
           <>
             <LinkifiedText
               text={msg.content ?? ""}
-              className="break-all"
               linkClassName={
                 isFromUser
                   ? undefined
-                  : "break-all font-medium text-white underline underline-offset-2 hover:opacity-90"
+                  : "break-words [overflow-wrap:anywhere] font-medium text-white underline underline-offset-2 hover:opacity-90"
               }
             />
             {timeStamp}
@@ -991,11 +1030,11 @@ function MessageBubble({
               {msg.content && (
                 <LinkifiedText
                   text={msg.content}
-                  className="mb-0.5 wrap-break-word text-xs opacity-80"
+                  className="mb-0.5 text-xs opacity-80"
                   linkClassName={
                     isFromUser
                       ? undefined
-                      : "break-all font-medium text-white underline underline-offset-2 hover:opacity-90"
+                      : "break-words [overflow-wrap:anywhere] font-medium text-white underline underline-offset-2 hover:opacity-90"
                   }
                 />
               )}
@@ -1031,7 +1070,7 @@ function MessageBubble({
               isFromUser={isFromUser}
             />
             {msg.content && (
-              <p className="mt-1 wrap-break-word text-xs opacity-80">
+              <p className="mt-1 break-words text-xs opacity-80">
                 {msg.content}
               </p>
             )}
