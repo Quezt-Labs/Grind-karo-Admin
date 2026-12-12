@@ -33,6 +33,36 @@ describe("buildNotificationInboxModel", () => {
     expect(model.badgeCount).toBe(1);
   });
 
+  it("excludes chat messages (ChatBell owns chat unread)", () => {
+    const model = buildNotificationInboxModel([
+      {
+        id: "chat-1",
+        type: "CHAT_MESSAGE",
+        title: "New client message",
+        message: "Shivam: gi",
+        createdAt: "2026-08-10T00:00:00.000Z",
+        readAt: null,
+        category: "chat",
+        priority: "low",
+        payload: { userId: "u1", messageId: "m1" },
+      },
+      {
+        id: "chat-2",
+        type: "CHAT_MESSAGE",
+        title: "New client message",
+        message: "Shivam: gi",
+        createdAt: "2026-08-10T00:01:00.000Z",
+        readAt: null,
+        category: "chat",
+        priority: "low",
+        payload: { userId: "u1", messageId: "m2" },
+      },
+    ]);
+
+    expect(model.otherItems).toHaveLength(0);
+    expect(model.badgeCount).toBe(0);
+  });
+
   it("excludes client error notifications from badge count", () => {
     const model = buildNotificationInboxModel([
       makeFormCheck("n1", "comment-1"),

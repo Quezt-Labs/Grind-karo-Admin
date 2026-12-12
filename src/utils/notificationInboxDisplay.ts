@@ -1,7 +1,9 @@
 import type { FormCheckThreadType } from "@/services/workoutVideoCommentService";
 import type { AdminNotification } from "@/types/user";
 
+/** Not shown in the bell — handled elsewhere (ChatBell, dedicated ops pages). */
 export const NOTIFICATION_INBOX_EXCLUDED_TYPES = new Set<string>([
+  "CHAT_MESSAGE",
   "CLIENT_ERROR",
   "CLIENT_UPLOAD_FAILED",
 ]);

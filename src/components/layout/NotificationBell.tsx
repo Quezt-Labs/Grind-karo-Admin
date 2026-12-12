@@ -127,7 +127,7 @@ export function NotificationBell() {
       <button
         onClick={() => setOpen((prev) => !prev)}
         className="relative rounded-lg p-2 hover:bg-gray-100 dark:hover:bg-gray-700"
-        title="All notifications (full feed)"
+        title="Payments & form-check alerts (chat → message icon)"
       >
         <Bell className="h-5 w-5 text-gray-600 dark:text-gray-300" />
         {badgeCount > 0 && (
