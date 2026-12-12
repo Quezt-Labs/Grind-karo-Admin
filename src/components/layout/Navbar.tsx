@@ -2,6 +2,7 @@ import { Menu, Sun, Moon, PanelLeftClose, PanelLeft } from "lucide-react";
 import { useSidebarStore } from "@/store/sidebarStore";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { useAuth } from "@/hooks/useAuth";
+import { CoachAttentionHub } from "./CoachAttentionHub";
 import { NotificationBell } from "./NotificationBell";
 import { ContactInboxBell } from "./ContactInboxBell";
 import { ChatBell } from "./ChatBell";
@@ -39,6 +40,7 @@ export function Navbar() {
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
+        <CoachAttentionHub />
         <ChatBell />
         {isAdmin ? <ContactInboxBell /> : null}
         <NotificationBell />

@@ -1065,6 +1065,15 @@ export const FormCheckInboxExerciseCard = forwardRef<
             {videos.map((video, index) => {
               const isActive = index === activeIndex;
               const load = setLoadLabel(video);
+              const athleteWaiting = (() => {
+                if (!video.athleteRepliedAt?.trim()) return false;
+                const athleteTs = Date.parse(video.athleteRepliedAt);
+                const coachTs = video.coachCommentUpdatedAt
+                  ? Date.parse(video.coachCommentUpdatedAt)
+                  : NaN;
+                if (!Number.isFinite(athleteTs)) return false;
+                return !Number.isFinite(coachTs) || athleteTs > coachTs;
+              })();
               return (
                 <button
                   key={video.id}
@@ -1075,9 +1084,21 @@ export const FormCheckInboxExerciseCard = forwardRef<
                     isActive
                       ? "bg-indigo-600 text-white shadow-sm"
                       : "bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-600",
+                    athleteWaiting &&
+                      !isActive &&
+                      "ring-amber-400/60 bg-amber-50/80 dark:bg-amber-950/20",
                   )}
                 >
                   Set {video.setNumber}
+                  {athleteWaiting ? (
+                    <MessageSquare
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        isActive ? "text-amber-100" : "text-amber-600",
+                      )}
+                      aria-label="Athlete replied"
+                    />
+                  ) : null}
                   {load ? (
                     <span
                       className={cn(
