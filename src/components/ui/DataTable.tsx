@@ -113,16 +113,22 @@ export function DataTable<T extends { id: string }>({
             {columns.map((col) => (
               <TableHead
                 key={col.key}
-                className={cn(
-                  "whitespace-nowrap px-3 py-3 sm:px-4",
-                  col.sortable &&
-                    "cursor-pointer select-none hover:text-gray-900 dark:hover:text-white",
-                )}
-                onClick={col.sortable ? () => handleSort(col.key) : undefined}
+                className="whitespace-nowrap px-3 py-3 sm:px-4"
               >
-                <div className="flex items-center gap-1">
-                  {col.header}
-                  {col.sortable && (
+                {col.sortable ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSort(col.key)}
+                    aria-sort={
+                      sortKey === col.key
+                        ? sortDir === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                    }
+                    className="flex w-full cursor-pointer select-none items-center gap-1 text-left font-medium hover:text-gray-900 dark:hover:text-white"
+                  >
+                    {col.header}
                     <span className="ml-1">
                       {sortKey === col.key ? (
                         sortDir === "asc" ? (
@@ -134,8 +140,10 @@ export function DataTable<T extends { id: string }>({
                         <ChevronsUpDown className="h-4 w-4 opacity-40" />
                       )}
                     </span>
-                  )}
-                </div>
+                  </button>
+                ) : (
+                  col.header
+                )}
               </TableHead>
             ))}
           </TableRow>

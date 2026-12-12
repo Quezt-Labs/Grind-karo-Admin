@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -93,7 +93,7 @@ type FocusItem = {
   label: string;
   why: string;
   cta: string;
-  tone: "rose" | "amber" | "indigo";
+  tone: "rose" | "amber" | "primary";
 };
 
 export function WorkspacePage() {
@@ -164,7 +164,7 @@ export function WorkspacePage() {
     ? (setupData?.counts.awaitingProgram ?? 0)
     : (opsBoard?.items ?? []).filter((item) => item.setupStatus !== "ready")
         .length;
-  const pendingPrograms = isAdmin ? setupData?.items ?? [] : [];
+  const pendingPrograms = isAdmin ? (setupData?.items ?? []) : [];
 
   const fcAthletes = [
     ...(athletesData?.mega ?? []),
@@ -226,7 +226,7 @@ export function WorkspacePage() {
       label: athleteName(row.name, row.email),
       why: pendingProgramDateLabel(row),
       cta: "Assign",
-      tone: "indigo",
+      tone: "primary",
     });
   }
   for (const row of fcAthletes) {
@@ -250,12 +250,15 @@ export function WorkspacePage() {
       label: athleteName(row.athleteName, row.athleteEmail),
       why: `Check-in due ${formatShortDate(row.nextCheckInDate!)}`,
       cta: "Open",
-      tone: "indigo",
+      tone: "primary",
     });
   }
 
   const statsLoading =
-    setupLoading || athletesLoading || missingLoading || endingLoading;
+    (isAdmin ? setupLoading : opsLoading) ||
+    athletesLoading ||
+    missingLoading ||
+    endingLoading;
 
   return (
     <div className="space-y-6">
@@ -278,7 +281,7 @@ export function WorkspacePage() {
             subtitle="Awaiting first / next program"
             icon={ClipboardList}
             to={isAdmin ? "/users?tab=coaching-setup" : "/coach/ops-board"}
-            tone="indigo"
+            tone="primary"
             error={setupError}
           />
           <SummaryCard
@@ -351,7 +354,7 @@ export function WorkspacePage() {
                             ? "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
                             : item.tone === "amber"
                               ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-                              : "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300",
+                              : "bg-primary-100 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300",
                         )}
                       >
                         {item.cta}
@@ -373,7 +376,7 @@ export function WorkspacePage() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <SectionCard
           title="Pending programs"
-          href="/users?tab=coaching-setup"
+          href={isAdmin ? "/users?tab=coaching-setup" : "/coach/ops-board"}
           emptyLabel="No athletes awaiting a program."
           loading={setupLoading}
           error={setupError ? "Could not load pending programs." : null}
@@ -483,7 +486,7 @@ export function WorkspacePage() {
             ) : null}
             <Link
               to="/coach/ops-board?view=attention"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700"
             >
               Open ops board
               <ArrowRight className="h-4 w-4" />
@@ -517,7 +520,7 @@ export function WorkspacePage() {
                 </div>
                 <Link
                   to="/coach/ops-board?view=checkins"
-                  className="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+                  className="text-xs font-semibold text-primary-600 dark:text-primary-400"
                 >
                   Open
                 </Link>
@@ -553,13 +556,12 @@ function SummaryCard({
   to: string;
   secondaryTo?: string;
   secondaryLabel?: string;
-  tone: "indigo" | "amber" | "rose";
+  tone: "primary" | "amber" | "rose";
   error?: boolean;
 }) {
-  const navigate = useNavigate();
   const tones = {
-    indigo:
-      "bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-300",
+    primary:
+      "bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-300",
     amber:
       "bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-300",
     rose: "bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-300",
@@ -567,50 +569,71 @@ function SummaryCard({
 
   const isHash = to.startsWith("#");
 
-  return (
-    <a
-      href={isHash ? to : undefined}
-      onClick={(e) => {
-        if (isHash) {
-          e.preventDefault();
-          document.querySelector(to)?.scrollIntoView({ behavior: "smooth" });
-          return;
-        }
-        e.preventDefault();
-        navigate(to);
-      }}
-      className="block cursor-pointer rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-indigo-200 hover:bg-gray-50/80 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-indigo-800 dark:hover:bg-gray-800/80 sm:p-5"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-            {title}
-          </p>
-          <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">
-            {value}
-          </p>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            {error ? "Could not refresh — open to retry" : subtitle}
-          </p>
-        </div>
-        <div className={cn("rounded-lg p-3", tones[tone])}>
-          <Icon className="h-5 w-5" />
-        </div>
+  const body = (
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
+          {title}
+        </p>
+        <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">
+          {value}
+        </p>
+        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          {error ? "Could not refresh — open to retry" : subtitle}
+        </p>
       </div>
-      {secondaryTo && secondaryLabel ? (
+      <div className={cn("rounded-lg p-3", tones[tone])}>
+        <Icon className="h-5 w-5" />
+      </div>
+    </div>
+  );
+
+  const cardShell =
+    "rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800";
+  const cardHover =
+    "transition-colors hover:border-primary-200 hover:bg-gray-50/80 dark:hover:border-primary-800 dark:hover:bg-gray-800/80";
+
+  if (isHash) {
+    return (
+      <div className={cardShell}>
         <button
           type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            navigate(secondaryTo);
-          }}
-          className="mt-3 text-sm font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+          onClick={() =>
+            document.querySelector(to)?.scrollIntoView({ behavior: "smooth" })
+          }
+          className={cn(
+            "block w-full cursor-pointer p-4 text-left sm:p-5",
+            cardHover,
+          )}
+        >
+          {body}
+        </button>
+        {secondaryTo && secondaryLabel ? (
+          <Link
+            to={secondaryTo}
+            className="block px-4 pb-4 text-sm font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 sm:px-5"
+          >
+            {secondaryLabel}
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className={cardShell}>
+      <Link to={to} className={cn("block p-4 sm:p-5", cardHover)}>
+        {body}
+      </Link>
+      {secondaryTo && secondaryLabel ? (
+        <Link
+          to={secondaryTo}
+          className="block px-4 pb-4 text-sm font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 sm:px-5"
         >
           {secondaryLabel}
-        </button>
+        </Link>
       ) : null}
-    </a>
+    </div>
   );
 }
 
@@ -649,7 +672,7 @@ function SectionCard({
           {headerExtra}
           <Link
             to={href}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline dark:text-primary-400"
           >
             View all
             <ArrowRight className="h-3.5 w-3.5" />
@@ -733,7 +756,7 @@ function QueueRow({
           </p>
         </div>
         {actionLabel ? (
-          <span className="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+          <span className="shrink-0 text-xs font-semibold text-primary-600 dark:text-primary-400">
             {actionLabel}
           </span>
         ) : (
