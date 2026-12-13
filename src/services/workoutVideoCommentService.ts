@@ -151,6 +151,8 @@ function extractThreadContext(payload: Record<string, unknown>): {
     userId: pickString(
       payload.athleteId,
       payload.athlete_id,
+      payload.athleteUserId,
+      payload.athlete_user_id,
       athlete?.id,
       target?.athleteId,
       target?.athlete_id,
@@ -186,24 +188,14 @@ function extractThreadContext(payload: Record<string, unknown>): {
   };
 }
 
-function contextProbeEndpoints(
-  threadType: FormCheckThreadType,
-  commentId: string,
-): string[] {
-  if (threadType === "sheets") {
-    return [
-      `/admin/sheets-set-video-comments/${commentId}`,
-      `/admin/sheets-set-video-comments/${commentId}/context`,
-      `/admin/sheets-set-video-comments/${commentId}/thread`,
-      `/admin/form-check/comments/${commentId}`,
-    ];
-  }
-  return [
-    `/admin/workout-set-video-comments/${commentId}`,
-    `/admin/workout-set-video-comments/${commentId}/context`,
-    `/admin/workout-set-video-comments/${commentId}/thread`,
-    `/admin/form-check/comments/${commentId}`,
-  ];
+function parseContextThreadType(value: unknown): FormCheckThreadType | null {
+  if (value === "workout" || value === "program") return "workout";
+  if (value === "sheets" || value === "sheet") return "sheets";
+  return null;
+}
+
+function contextProbeEndpoints(commentId: string): string[] {
+  return [`/admin/form-check/comments/${commentId}/context`];
 }
 
 type ThreadProbeFlags = {
@@ -212,15 +204,9 @@ type ThreadProbeFlags = {
   unavailable: boolean;
 };
 
-function mergeProbeFlags(left: ThreadProbeFlags, right: ThreadProbeFlags): ThreadProbeFlags {
-  return {
-    forbidden: left.forbidden || right.forbidden,
-    invalidContext: left.invalidContext || right.invalidContext,
-    unavailable: left.unavailable || right.unavailable,
-  };
-}
-
-function statusFromProbeFlags(flags: ThreadProbeFlags): FormCheckThreadContextStatus {
+function statusFromProbeFlags(
+  flags: ThreadProbeFlags,
+): FormCheckThreadContextStatus {
   if (flags.forbidden) return "forbidden";
   if (flags.invalidContext) return "invalid_context";
   if (flags.unavailable) return "unavailable";
@@ -231,16 +217,22 @@ async function probeThreadContext(
   threadType: FormCheckThreadType,
   commentId: string,
 ): Promise<{
-  context: { userId: string | null; videoId: string | null; videoUrl: string | null } | null;
+  context: {
+    userId: string | null;
+    videoId: string | null;
+    videoUrl: string | null;
+  } | null;
   flags: ThreadProbeFlags;
+  resolvedThreadType: FormCheckThreadType;
 }> {
   const flags: ThreadProbeFlags = {
     forbidden: false,
     invalidContext: false,
     unavailable: false,
   };
+  let sawNotFound = false;
 
-  for (const endpoint of contextProbeEndpoints(threadType, commentId)) {
+  for (const endpoint of contextProbeEndpoints(commentId)) {
     const response = await api.get(endpoint, {
       validateStatus: (status) =>
         (status >= 200 && status < 300) ||
@@ -254,26 +246,31 @@ async function probeThreadContext(
       const payload = asRecord(response.data?.data ?? response.data);
       if (!payload) continue;
       const context = extractThreadContext(payload);
+      const resolvedThreadType =
+        parseContextThreadType(payload.threadType) ??
+        parseContextThreadType(payload.source) ??
+        threadType;
       if (context.userId || context.videoId || context.videoUrl) {
-        return { context, flags };
+        return { context, flags, resolvedThreadType };
       }
       continue;
     }
     if (response.status === 403) flags.forbidden = true;
     else if (response.status === 405) flags.unavailable = true;
-    else if (
-      response.status === 400 ||
-      response.status === 404 ||
-      response.status === 422
-    ) {
+    else if (response.status === 404) sawNotFound = true;
+    else if (response.status === 400 || response.status === 422) {
       flags.invalidContext = true;
     }
   }
 
-  return { context: null, flags };
+  if (!flags.forbidden && sawNotFound) flags.invalidContext = true;
+
+  return { context: null, flags, resolvedThreadType: threadType };
 }
 
-function normalizeThread(payload: Record<string, unknown>): FormCheckCommentThread {
+function normalizeThread(
+  payload: Record<string, unknown>,
+): FormCheckCommentThread {
   const rawMessages =
     (payload.messages as unknown[] | undefined) ??
     (payload.thread as unknown[] | undefined) ??
@@ -281,16 +278,16 @@ function normalizeThread(payload: Record<string, unknown>): FormCheckCommentThre
   const messages = rawMessages.map((message, index) => {
     const row = message as Record<string, unknown>;
     return {
-    id: (row.id as string | undefined) ?? `thread-message-${index + 1}`,
-    role:
-      (row.role as string | undefined) ??
-      (row.sender as string | undefined) ??
-      "coach",
-    message:
-      (row.message as string | undefined) ??
-      (row.content as string | undefined) ??
-      (row.reply as string | undefined) ??
-      "",
+      id: (row.id as string | undefined) ?? `thread-message-${index + 1}`,
+      role:
+        (row.role as string | undefined) ??
+        (row.sender as string | undefined) ??
+        "coach",
+      message:
+        (row.message as string | undefined) ??
+        (row.content as string | undefined) ??
+        (row.reply as string | undefined) ??
+        "",
       createdAt:
         (row.createdAt as string | null | undefined) ??
         (row.created_at as string | null | undefined) ??
@@ -382,29 +379,15 @@ export const workoutVideoCommentService = {
     if (primary.context) {
       return {
         status: "resolved",
-        threadType,
+        threadType: primary.resolvedThreadType,
         userId: primary.context.userId,
         videoId: primary.context.videoId,
         videoUrl: primary.context.videoUrl,
       };
     }
 
-    const alternateType: FormCheckThreadType =
-      threadType === "sheets" ? "workout" : "sheets";
-    const alternate = await probeThreadContext(alternateType, commentId);
-    if (alternate.context) {
-      return {
-        status: "resolved",
-        threadType: alternateType,
-        userId: alternate.context.userId,
-        videoId: alternate.context.videoId,
-        videoUrl: alternate.context.videoUrl,
-      };
-    }
-
-    const flags = mergeProbeFlags(primary.flags, alternate.flags);
     return {
-      status: statusFromProbeFlags(flags),
+      status: statusFromProbeFlags(primary.flags),
       threadType,
       userId: null,
       videoId: null,
@@ -451,7 +434,10 @@ export const workoutVideoCommentService = {
         [400, 403, 404, 405, 422].includes(error.response?.status ?? 0)
       ) {
         const resolved = await this.resolveThreadContext(threadType, commentId);
-        if (resolved.status === "resolved" && resolved.threadType !== threadType) {
+        if (
+          resolved.status === "resolved" &&
+          resolved.threadType !== threadType
+        ) {
           try {
             return resolved.threadType === "sheets"
               ? await this.replySheets(commentId, payload)

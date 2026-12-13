@@ -5,7 +5,10 @@ import { FormCheckInboxExerciseCard } from "@/components/form-check/FormCheckInb
 import type { ThreadFocusType } from "@/hooks/useFormCheckInboxRoute";
 import type { BulkCommentResult } from "@/utils/bulkFormCheckComments";
 import type { FormCheckInboxGroup } from "@/utils/groupFormCheckInboxItems";
-import { formCheckExerciseDomId } from "@/utils/groupFormCheckInboxItems";
+import {
+  formCheckExerciseDomId,
+  formCheckVideoDomId,
+} from "@/utils/groupFormCheckInboxItems";
 import { scrollToPageElement } from "@/utils/scrollToPageElement";
 import { cn } from "@/utils/cn";
 
@@ -48,12 +51,24 @@ export function FormCheckInboxExerciseList({
   const prevPendingRef = useRef(pendingCount);
 
   const focusGroupKey = useMemo(() => {
-    if (!focusVideoId) return null;
-    return (
-      exerciseGroups.find((g) => g.videos.some((v) => v.id === focusVideoId))
-        ?.key ?? null
-    );
-  }, [exerciseGroups, focusVideoId]);
+    for (const group of exerciseGroups) {
+      if (
+        focusVideoId &&
+        group.videos.some((video) => video.id === focusVideoId)
+      ) {
+        return group.key;
+      }
+      if (
+        focusCommentId &&
+        group.videos.some((video) => video.coachCommentId === focusCommentId)
+      ) {
+        return group.key;
+      }
+    }
+    return null;
+  }, [exerciseGroups, focusVideoId, focusCommentId]);
+
+  const deepLinkScrollKey = focusVideoId ?? focusCommentId;
 
   const defaultActiveKey =
     focusGroupKey ??
@@ -63,25 +78,55 @@ export function FormCheckInboxExerciseList({
 
   const [activeKey, setActiveKey] = useState<string | null>(defaultActiveKey);
   const [prevListKey, setPrevListKey] = useState(listKey);
-  const [prevFocusVideoId, setPrevFocusVideoId] = useState(focusVideoId);
+  const [prevDeepLinkScrollKey, setPrevDeepLinkScrollKey] =
+    useState(deepLinkScrollKey);
+  const [adoptedDeepLinkKey, setAdoptedDeepLinkKey] = useState<string | null>(
+    deepLinkScrollKey && focusGroupKey ? deepLinkScrollKey : null,
+  );
 
   if (listKey !== prevListKey) {
     setPrevListKey(listKey);
     setActiveKey(defaultActiveKey);
+    setAdoptedDeepLinkKey(
+      deepLinkScrollKey && focusGroupKey ? deepLinkScrollKey : null,
+    );
   }
 
   // Deep-link: adopt focused exercise during render (not in an effect).
-  if (focusVideoId !== prevFocusVideoId) {
-    setPrevFocusVideoId(focusVideoId);
-    if (focusGroupKey) setActiveKey(focusGroupKey);
+  if (deepLinkScrollKey !== prevDeepLinkScrollKey) {
+    setPrevDeepLinkScrollKey(deepLinkScrollKey);
+    if (focusGroupKey) {
+      setActiveKey(focusGroupKey);
+      setAdoptedDeepLinkKey(deepLinkScrollKey);
+    } else {
+      setAdoptedDeepLinkKey(null);
+    }
+  } else if (
+    deepLinkScrollKey &&
+    focusGroupKey &&
+    adoptedDeepLinkKey !== deepLinkScrollKey
+  ) {
+    setActiveKey(focusGroupKey);
+    setAdoptedDeepLinkKey(deepLinkScrollKey);
   }
 
-  const scrollToCard = useCallback((key: string) => {
-    const el =
-      cardRefs.current.get(key) ??
-      document.getElementById(formCheckExerciseDomId(key));
-    if (el) scrollToPageElement(el, { behavior: "auto" });
-  }, []);
+  const scrollToCard = useCallback(
+    (key: string, behavior: ScrollBehavior = "smooth") => {
+      const el =
+        cardRefs.current.get(key) ??
+        document.getElementById(formCheckExerciseDomId(key));
+      if (el) scrollToPageElement(el, { behavior });
+    },
+    [],
+  );
+
+  const scrollToFocusedVideo = useCallback(
+    (videoId: string, behavior: ScrollBehavior = "smooth") => {
+      const el = document.getElementById(formCheckVideoDomId(videoId));
+      if (el) scrollToPageElement(el, { behavior });
+    },
+    [],
+  );
 
   const goToExercise = useCallback(
     (key: string) => {
@@ -91,11 +136,35 @@ export function FormCheckInboxExerciseList({
     [scrollToCard],
   );
 
-  // DOM scroll only — activeKey already set during render for deep links.
+  // Deep link: scroll after list mounts / data loads (retries until target is in DOM).
   useEffect(() => {
-    if (!focusVideoId || !focusGroupKey) return;
-    scrollToCard(focusGroupKey);
-  }, [focusVideoId, focusGroupKey, scrollToCard]);
+    if (!deepLinkScrollKey || !focusGroupKey) return;
+
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      scrollToCard(focusGroupKey, "smooth");
+      if (focusVideoId) {
+        scrollToFocusedVideo(focusVideoId, "smooth");
+      }
+    };
+
+    run();
+    const t1 = window.setTimeout(run, 80);
+    const t2 = window.setTimeout(run, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [
+    deepLinkScrollKey,
+    focusGroupKey,
+    focusVideoId,
+    exerciseGroups.length,
+    scrollToCard,
+    scrollToFocusedVideo,
+  ]);
 
   useEffect(() => {
     if (

@@ -20,6 +20,33 @@ describe("workoutVideoCommentService thread context resolution", () => {
     mockedApi.post.mockReset();
   });
 
+  it("resolves context from admin thread payload (athleteId + videoId)", async () => {
+    mockedApi.get.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        data: {
+          commentId: "comment-1",
+          athleteId: "athlete-1",
+          videoId: "video-uuid",
+          messages: [{ id: "m1", message: "hi" }],
+        },
+      },
+    });
+
+    const resolved = await workoutVideoCommentService.resolveThreadContext(
+      "sheets",
+      "comment-1",
+    );
+
+    expect(resolved.status).toBe("resolved");
+    expect(resolved.userId).toBe("athlete-1");
+    expect(resolved.videoId).toBe("video-uuid");
+    expect(mockedApi.get).toHaveBeenCalledWith(
+      "/admin/form-check/comments/comment-1/context",
+      expect.any(Object),
+    );
+  });
+
   it("prefers athleteId/deep-link user context over generic userId", async () => {
     mockedApi.get.mockResolvedValueOnce({
       status: 200,

@@ -397,11 +397,6 @@ export function FormCheckInboxPage() {
   const hasThreadDeepLink = !!focusCommentId || !!focusVideoId;
   const hasThreadTypeOnly =
     !!focusThreadType && !focusCommentId && !focusVideoId;
-  const showAthleteListMismatch =
-    !!selectedUserId &&
-    !athletesLoading &&
-    !selectedAthlete &&
-    (hasThreadDeepLink || hasThreadTypeOnly);
   const shouldResolveThreadContext =
     !!selectedUserId &&
     !selectedAthlete &&
@@ -423,17 +418,29 @@ export function FormCheckInboxPage() {
         ),
       enabled: shouldResolveThreadContext,
       retry: false,
-      staleTime: 15_000,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
     });
 
   useEffect(() => {
     if (!shouldResolveThreadContext) return;
     if (!threadResolution || threadResolution.status !== "resolved") return;
     if (!threadResolution.userId) return;
-    if (threadResolution.userId === selectedUserId) return;
+
+    const videoId = threadResolution.videoId ?? focusVideoId;
+    const userMismatch = threadResolution.userId !== selectedUserId;
+    const threadTypeMismatch =
+      threadResolution.threadType &&
+      focusThreadType &&
+      threadResolution.threadType !== focusThreadType;
+    const videoMismatch =
+      !!threadResolution.videoId && threadResolution.videoId !== focusVideoId;
+
+    if (!userMismatch && !threadTypeMismatch && !videoMismatch) return;
+
     repairThreadContext({
       userId: threadResolution.userId,
-      videoId: focusVideoId ?? threadResolution.videoId,
+      videoId,
       threadType: threadResolution.threadType,
     });
   }, [
@@ -442,6 +449,7 @@ export function FormCheckInboxPage() {
     selectedUserId,
     repairThreadContext,
     focusVideoId,
+    focusThreadType,
   ]);
 
   const threadAccessState = useMemo(
@@ -461,6 +469,17 @@ export function FormCheckInboxPage() {
       threadResolution?.status,
     ],
   );
+
+  const threadContextResolved =
+    threadResolution?.status === "resolved" && !!threadResolution.userId;
+
+  const showAthleteListMismatch =
+    !!selectedUserId &&
+    !athletesLoading &&
+    !selectedAthlete &&
+    (hasThreadDeepLink || hasThreadTypeOnly) &&
+    !threadContextResolved &&
+    !resolvingThreadContext;
 
   return (
     <div>

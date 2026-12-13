@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -26,6 +27,8 @@ import { LinkifiedText } from "@/components/shared/LinkifiedText";
 import { useFormCheckMutations } from "@/hooks/useFormCheckMutations";
 import { useIsAdmin } from "@/hooks/useRole";
 import type { FormCheckInboxItem } from "@/services/formCheckInboxService";
+import { formCheckVideoDomId } from "@/utils/groupFormCheckInboxItems";
+import { scrollToPageElement } from "@/utils/scrollToPageElement";
 import {
   workoutVideoCommentService,
   type FormCheckThreadType,
@@ -409,7 +412,16 @@ function SetCommentPanelWithBulk({
     return video.coachComment ?? "";
   });
   const [replyingToAthlete, setReplyingToAthlete] = useState(false);
+  const [threadRequested, setThreadRequested] = useState(
+    () =>
+      !!focusCommentId &&
+      !!video.coachCommentId &&
+      video.coachCommentId === focusCommentId,
+  );
   const athleteReplyText = video.athleteReply?.trim() ?? "";
+  const shouldLoadThread =
+    !!video.coachCommentId &&
+    (threadRequested || isFocusedThread || athleteReplyText.length > 0);
   const { data: threadState } = useQuery({
     queryKey: [
       "form-check-comment-thread",
@@ -420,8 +432,9 @@ function SetCommentPanelWithBulk({
       effectiveThreadType === "sheets"
         ? workoutVideoCommentService.getSheetsThread(video.coachCommentId!)
         : workoutVideoCommentService.getWorkoutThread(video.coachCommentId!),
-    enabled: !!video.coachCommentId,
+    enabled: shouldLoadThread,
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
   const threadMessages = useMemo(
     () => threadState?.messages ?? [],
@@ -477,6 +490,7 @@ function SetCommentPanelWithBulk({
 
   const startReply = () => {
     if (!athleteReplyText || !coachCanReply) return;
+    setThreadRequested(true);
     setReplyingToAthlete(true);
     setIsEditing(true);
     const intro = `Replying to athlete:`;
@@ -893,16 +907,33 @@ export const FormCheckInboxExerciseCard = forwardRef<
     return pending >= 0 ? pending : 0;
   }, [videos, focusVideoId, focusCommentId]);
 
-  const [activeVideoId, setActiveVideoId] = useState<string | null>(
-    () => focusVideoId,
+  const resolveFocusVideoId = useCallback((): string | null => {
+    if (focusVideoId) return focusVideoId;
+    if (!focusCommentId) return null;
+    return (
+      videos.find((video) => video.coachCommentId === focusCommentId)?.id ??
+      null
+    );
+  }, [focusVideoId, focusCommentId, videos]);
+
+  const [activeVideoId, setActiveVideoId] = useState<string | null>(() =>
+    resolveFocusVideoId(),
   );
 
-  // Adopt a new deep-link focus when the URL videoId changes.
+  // Adopt a new deep-link focus when the URL videoId/commentId changes.
   const [prevFocusVideoId, setPrevFocusVideoId] = useState(focusVideoId);
-  if (focusVideoId !== prevFocusVideoId) {
+  const [prevFocusCommentId, setPrevFocusCommentId] = useState(focusCommentId);
+  if (
+    focusVideoId !== prevFocusVideoId ||
+    focusCommentId !== prevFocusCommentId
+  ) {
     setPrevFocusVideoId(focusVideoId);
-    if (focusVideoId) setActiveVideoId(focusVideoId);
+    setPrevFocusCommentId(focusCommentId);
+    const next = resolveFocusVideoId();
+    if (next) setActiveVideoId(next);
   }
+
+  const videoFocusRef = useRef<HTMLDivElement | null>(null);
 
   const activeIndex = useMemo(() => {
     if (activeVideoId) {
@@ -955,6 +986,29 @@ export const FormCheckInboxExerciseCard = forwardRef<
   }, [multiSet, isNavActive, activeIndex, videos]);
 
   const active = videos[activeIndex] ?? head;
+  const isDeepLinkVideoFocus =
+    isNavActive &&
+    ((!!focusVideoId && active.id === focusVideoId) ||
+      (!!focusCommentId && active.coachCommentId === focusCommentId));
+
+  useEffect(() => {
+    if (!isDeepLinkVideoFocus) return;
+    const el = videoFocusRef.current;
+    if (!el) return;
+
+    let cancelled = false;
+    const scroll = () => {
+      if (cancelled) return;
+      scrollToPageElement(el, { behavior: "smooth" });
+    };
+    scroll();
+    const t = window.setTimeout(scroll, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [isDeepLinkVideoFocus, active.id]);
+
   const athleteName = head.userName ?? head.userEmail;
   const athleteVideosHref = isAdmin
     ? `/users/${head.userId}?tab=activity&section=videos`
@@ -1145,7 +1199,15 @@ export const FormCheckInboxExerciseCard = forwardRef<
 
       <AllSetsLoadStrip videos={videos} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-5">
+      <div
+        ref={videoFocusRef}
+        id={formCheckVideoDomId(active.id)}
+        className={cn(
+          "grid grid-cols-1 lg:grid-cols-5 scroll-mt-52",
+          isDeepLinkVideoFocus &&
+            "ring-2 ring-inset ring-indigo-400/50 dark:ring-indigo-500/40",
+        )}
+      >
         <div className="bg-black lg:col-span-3">
           {hasPrescription(active) ? <PrescribedValues video={active} /> : null}
           <FormCheckVideoPlayer

@@ -21,6 +21,11 @@ export function formCheckExerciseDomId(groupKey: string): string {
   return `form-check-exercise-${encoded}`;
 }
 
+/** HTML id for scrolling to a specific set video inside an exercise card. */
+export function formCheckVideoDomId(videoId: string): string {
+  return `form-check-video-${videoId}`;
+}
+
 function programExerciseDedupeKey(item: FormCheckInboxItem): string | null {
   if (item.programExerciseId == null) return null;
   const week = item.weekNumber != null ? `:w${item.weekNumber}` : "";

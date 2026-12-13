@@ -30,6 +30,20 @@ import {
 
 type NotificationFilter = "all" | "form_check" | "other";
 
+/** Prefer a row that has coach commentId (upload-only rows may lack it). */
+function pickFormCheckNotificationForRoute(
+  notifications: AdminNotification[],
+): AdminNotification {
+  const sorted = [...notifications].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+  return (
+    sorted.find((n) => formCheckMeta(n).commentId) ??
+    sorted.find((n) => formCheckMeta(n).videoId) ??
+    sorted[0]!
+  );
+}
+
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
   if (seconds < 60) return "just now";
@@ -210,6 +224,7 @@ function NotificationPanel({ onClose }: { onClose: () => void }) {
       commentId: meta.commentId,
       messageId: meta.messageId,
       threadType: meta.threadType,
+      review: "all",
     });
   }
 
@@ -402,7 +417,9 @@ function NotificationPanel({ onClose }: { onClose: () => void }) {
             {visibleRows.map((row) => {
               if (row.kind === "form_check") {
                 const group = row.group;
-                const primary = group.notifications[0];
+                const primary = pickFormCheckNotificationForRoute(
+                  group.notifications,
+                );
                 const primaryMeta = formCheckMeta(primary);
                 const groupedCount = group.notifications.length;
                 const Icon = iconForNotification(primary);

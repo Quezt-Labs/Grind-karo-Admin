@@ -19,7 +19,9 @@ interface NotificationServiceOptions {
   forbiddenAsError?: boolean;
 }
 
-function buildNotificationListError(status: number): Error & { status: number; code: string } {
+function buildNotificationListError(
+  status: number,
+): Error & { status: number; code: string } {
   const message =
     status === 403
       ? "You can see unread count, but notification list access is currently restricted."
@@ -69,7 +71,11 @@ export const notificationService = {
       if (retry.status >= 200 && retry.status < 300) {
         return retry.data;
       }
-      if (retry.status === 403 && options?.gracefulForbidden && !options?.forbiddenAsError) {
+      if (
+        retry.status === 403 &&
+        options?.gracefulForbidden &&
+        !options?.forbiddenAsError
+      ) {
         return {
           total: 0,
           unreadCount: 0,
@@ -81,7 +87,11 @@ export const notificationService = {
       throw buildNotificationListError(retry.status);
     }
 
-    if (response.status === 403 && options?.gracefulForbidden && !options?.forbiddenAsError) {
+    if (
+      response.status === 403 &&
+      options?.gracefulForbidden &&
+      !options?.forbiddenAsError
+    ) {
       return {
         total: 0,
         unreadCount: 0,
@@ -113,16 +123,14 @@ export const notificationService = {
         method,
         url: endpoint,
         validateStatus: (status) =>
-          (status >= 200 && status < 300) ||
-          status === 404 ||
-          status === 405,
+          (status >= 200 && status < 300) || status === 404 || status === 405,
       });
 
-    const response = await run("patch");
+    const response = await run("post");
     if (response.status >= 200 && response.status < 300) {
       return response.data.data ?? response.data;
     }
-    const fallback = await run("post");
+    const fallback = await run("patch");
     if (fallback.status >= 200 && fallback.status < 300) {
       return fallback.data.data ?? fallback.data;
     }
