@@ -62,8 +62,9 @@ export function FormCheckMissingList({
       <div className="rounded-xl border border-dashed border-gray-300 bg-white p-12 text-center dark:border-gray-600 dark:bg-gray-800">
         <User className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
         <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
-          No {planTier.toUpperCase()} athletes missing a form-check upload this
-          week.
+          {planTier === "mega"
+            ? "MEGA athletes aren't tracked here. They upload any week and coaches reply when they choose."
+            : `No ${planTier.toUpperCase()} athletes missing a form-check upload this week.`}
         </p>
       </div>
     );
@@ -72,8 +73,7 @@ export function FormCheckMissingList({
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        Athletes due a form-check this coaching week (MEGA: weeks 2 &amp; 4 of
-        each 4-week quota window; ULTRA: every week) with zero uploads so far.
+        ULTRA athletes with zero form-check uploads so far this coaching week.
         Auto reminders also go out every 2 days once the week is underway — use{" "}
         <span className="font-medium">Send reminder</span> anytime for an
         immediate in-app modal.

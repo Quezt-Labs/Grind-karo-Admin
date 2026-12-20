@@ -967,22 +967,12 @@ function FormCheckQuotaSummary({ quota }: { quota: FormCheckQuota }) {
     );
   }
 
-  const remaining = quota.remainingThisWeek ?? 0;
-  const weekGate =
-    quota.formCheckWeekAllowed === false
-      ? ` · Not a form-check week (coaching week ${quota.subscriptionWeek ?? "?"})`
-      : quota.formCheckWeekAllowed === true
-        ? ` · Form-check week (coaching week ${quota.subscriptionWeek})`
-        : "";
-
   return (
-    <p
-      className={`mt-2 text-xs ${remaining <= 0 ? "text-amber-700 dark:text-amber-300" : "text-gray-500 dark:text-gray-400"}`}
-    >
-      Form checks ({quota.weekStart} · 4-week block): {quota.usedThisWeek}/
-      {quota.weeklyLimit} program weeks used
-      {remaining > 0 ? ` · ${remaining} remaining` : " · limit reached"}
-      {weekGate} ({quota.planName ?? quota.planSlug}).
+    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+      Form checks ({quota.weekStart} · 4-week block): {quota.usedThisWeek}{" "}
+      program {quota.usedThisWeek === 1 ? "week" : "weeks"} reviewed (
+      {quota.planName ?? quota.planSlug}). Uploads and replies are open every
+      week.
       {quota.programWeeksReviewed && quota.programWeeksReviewed.length > 0 && (
         <> Reviewed program weeks: W{quota.programWeeksReviewed.join(", W")}.</>
       )}

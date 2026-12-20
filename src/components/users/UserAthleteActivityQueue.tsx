@@ -48,17 +48,11 @@ export function UserAthleteActivityQueue({
         </div>
         {formCheckQuota?.weeklyLimit != null ? (
           <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
-            Block quota ({formCheckQuota.weekStart} · 4-week block):{" "}
+            This 4-week block ({formCheckQuota.weekStart}):{" "}
             <span className="font-semibold">
-              {formCheckQuota.usedThisWeek}/{formCheckQuota.weeklyLimit}
+              {formCheckQuota.usedThisWeek}
             </span>{" "}
             program weeks reviewed
-            {formCheckQuota.remainingThisWeek != null &&
-            formCheckQuota.remainingThisWeek > 0
-              ? ` · ${formCheckQuota.remainingThisWeek} left`
-              : formCheckQuota.remainingThisWeek === 0
-                ? " · limit reached"
-                : ""}
           </p>
         ) : (
           <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
